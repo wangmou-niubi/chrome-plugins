@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>日志和网络捕获测试页面</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+        button {
+            margin: 10px 5px;
+            padding: 10px 20px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        .section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        h2 {
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <h1>日志和网络捕获测试页面</h1>
+    
+    <div class="section">
+        <h2>控制台日志测试</h2>
+        <button onclick="testConsoleLogs()">测试控制台日志</button>
+        <p>点击按钮后，检查录制文件中的控制台日志</p>
+    </div>
+    
+    <div class="section">
+        <h2>网络请求测试</h2>
+        <button onclick="testXHR()">测试 XHR 请求</button>
+        <button onclick="testFetch()">测试 Fetch 请求</button>
+        <p>点击按钮后，检查录制文件中的网络日志</p>
+    </div>
+    
+    <div class="section">
+        <h2>存储测试</h2>
+        <button onclick="testStorage()">测试存储操作</button>
+        <p>点击按钮后，检查录制文件中的存储变化日志</p>
+    </div>
+    
+    <script>
+        // 控制台日志测试
+        function testConsoleLogs() {
+            console.log('这是一条 log 消息');
+            console.info('这是一条 info 消息');
+            console.warn('这是一条 warn 消息');
+            console.error('这是一条 error 消息');
+            console.debug('这是一条 debug 消息');
+            
+            // 测试对象
+            console.log('对象测试:', { name: '张三', age: 25, hobbies: ['读书', '运动'] });
+            
+            // 测试数组
+            console.log('数组测试:', [1, 2, 3, 4, 5]);
+            
+            // 测试 Error 对象
+            console.error('错误对象测试:', new Error('这是一个测试错误'));
+            
+            // 测试多个参数
+            console.log('多参数测试:', '字符串', 123, true, null, undefined);
+            
+            alert('控制台日志已输出，请检查录制文件');
+        }
+        
+        // XHR 请求测试
+        function testXHR() {
+            const xhr = new XMLHttpRequest();
+            xhr.open('GET', 'https://jsonplaceholder.typicode.com/posts/1');
+            xhr.setRequestHeader('X-Custom-Header', 'test-value');
+            
+            xhr.onload = function() {
+                console.log('XHR 响应:', xhr.responseText);
+                alert('XHR 请求完成，请检查录制文件中的网络日志');
+            };
+            
+            xhr.onerror = function() {
+                console.error('XHR 请求失败');
+            };
+            
+            xhr.send();
+        }
+        
+        // Fetch 请求测试
+        function testFetch() {
+            fetch('https://jsonplaceholder.typicode.com/posts/1', {
+                method: 'GET',
+                headers: {
+                    'X-Custom-Header': 'test-value'
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                console.log('Fetch 响应:', data);
+                alert('Fetch 请求完成，请检查录制文件中的网络日志');
+            })
+            .catch(error => {
+                console.error('Fetch 请求失败:', error);
+            });
+        }
+        
+        // 存储测试
+        function testStorage() {
+            // LocalStorage
+            localStorage.setItem('test-key', 'test-value');
+            localStorage.setItem('test-number', '12345');
+            
+            // SessionStorage
+            sessionStorage.setItem('session-key', 'session-value');
+            
+            // Cookie
+            document.cookie = 'test-cookie=cookie-value; path=/';
+            
+            console.log('存储操作已完成');
+            alert('存储操作已完成，请检查录制文件中的存储变化日志');
+        }
+        
+        // 页面加载时输出一条日志
+        console.log('测试页面已加载');
+    </script>
+</body>
+</html>
