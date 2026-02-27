@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "rrweb": "^2.0.0-alpha.4",
+    "rrweb-player": "^1.0.0-alpha.4"
+  }
+}
