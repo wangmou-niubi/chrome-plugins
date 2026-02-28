@@ -13,6 +13,8 @@ const logsExtraFilter = document.getElementById('logsExtraFilter');
 const logsResultCount = document.getElementById('logsResultCount');
 
 let currentPlayer = null;
+let rrwebTimeRange = null; // 由 rrweb 的 onTimeRangeChange 传入的时间范围
+let onTimeRangeChangeCallback = null; // 由 props 传入的外部回调
 let currentData = null;
 let currentLogType = null; // 'network' | 'console' | 'storage' | null
 let currentLogs = [];
@@ -94,6 +96,11 @@ function getExtraFilter() {
   return logsExtraFilter ? (logsExtraFilter.value || 'all') : 'all';
 }
 
+/** 获取时间范围筛选条件，返回 { start, end } 或 null（表示不筛选）。由 rrweb 的 onTimeRangeChange 传入。 */
+function getTimeRangeFilter() {
+  return rrwebTimeRange;
+}
+
 if (logsSearchInput) {
   logsSearchInput.addEventListener('input', () => {
     renderCurrentLogs();
@@ -166,6 +173,7 @@ function loadRecording(file) {
       }
       
       currentData = data;
+      rrwebTimeRange = null;
       displayInfo(data.metadata);
       playRecording(data.events);
     } catch (error) {
@@ -251,8 +259,14 @@ function renderNetworkLogs() {
 
   const search = getSearchText();
   const extra = getExtraFilter();
+  const timeRange = getTimeRangeFilter();
 
   const filtered = (currentLogs || []).filter(log => {
+    if (timeRange && log.timestamp != null) {
+      const ts = Number(log.timestamp);
+      if (ts < timeRange.start || ts > timeRange.end) return false;
+    }
+
     if (search) {
       const pieces = [];
       if (log.url) pieces.push(String(log.url));
@@ -419,8 +433,14 @@ function renderConsoleLogs() {
 
   const search = getSearchText();
   const extra = getExtraFilter();
+  const timeRange = getTimeRangeFilter();
 
   const filtered = (currentLogs || []).filter(log => {
+    if (timeRange && log.timestamp != null) {
+      const ts = Number(log.timestamp);
+      if (ts < timeRange.start || ts > timeRange.end) return false;
+    }
+
     if (extra !== 'all' && log.type !== extra) {
       return false;
     }
@@ -519,8 +539,14 @@ function renderStorageLogs() {
 
   const search = getSearchText();
   const extra = getExtraFilter();
+  const timeRange = getTimeRangeFilter();
 
   const filtered = (currentLogs || []).filter(log => {
+    if (timeRange && log.timestamp != null) {
+      const ts = Number(log.timestamp);
+      if (ts < timeRange.start || ts > timeRange.end) return false;
+    }
+
     if (extra !== 'all' && log.type !== extra) {
       return false;
     }
@@ -795,6 +821,25 @@ function playRecording(events) {
     console.log('rrwebPlayer type:', typeof rrwebPlayer);
     console.log('rrwebPlayer:', rrwebPlayer);
     
+    // 从全局配置获取 onTimeRangeChange，用于时间范围变更时通知外部
+    const playerConfig = window.streamaxPlayerConfig || {};
+    onTimeRangeChangeCallback = playerConfig.onTimeRangeChange || null;
+
+    // rrweb 时间范围变更时：更新筛选条件、通知外部、刷新日志
+    const handleTimeRangeChange = (range) => {
+      if (!range || typeof range !== 'object') {
+        rrwebTimeRange = null;
+      } else {
+        const start = range.start ?? range.startTime ?? 0;
+        const end = range.end ?? range.endTime ?? Infinity;
+        rrwebTimeRange = { start, end };
+      }
+      if (typeof onTimeRangeChangeCallback === 'function') {
+        onTimeRangeChangeCallback(rrwebTimeRange);
+      }
+      renderCurrentLogs();
+    };
+
     // 根据 rrweb-player 的实际导出方式，它可能直接就是构造函数
     // 或者是一个包含构造函数的对象
     currentPlayer = new rrwebPlayer({
@@ -809,6 +854,7 @@ function playRecording(events) {
         skipInactive: true,
         showWarning: true,
         UNSAFE_replayCanvas: true,
+        showTimeRangeSelector: true,
         mouseTail: {
           duration: 500,
           lineCap: 'round',
@@ -818,7 +864,8 @@ function playRecording(events) {
         unpackFn: (raw) => raw,
         imageSmoothing: true,
         keyPoints: keyPoints,
-        onKeyPointClick: onKeyPointClick
+        onKeyPointClick: onKeyPointClick,
+        onTimeRangeChange: handleTimeRangeChange
       },
     });
     
@@ -849,12 +896,14 @@ function playRecording(events) {
               lineWidth: 3,
               strokeStyle: 'red'
             },
-            unpackFn: (raw) => raw,
-            imageSmoothing: true,
-            keyPoints: keyPoints,
-            onKeyPointClick: onKeyPointClick
-          },
-        });
+        unpackFn: (raw) => raw,
+        imageSmoothing: true,
+        keyPoints: keyPoints,
+        onKeyPointClick: onKeyPointClick,
+        showTimeRangeSelector: true,
+        onTimeRangeChange: handleTimeRangeChange
+      }
+    });
         console.log('使用 default 导出成功');
       } else {
         throw new Error('没有找到可用的播放器构造函数');

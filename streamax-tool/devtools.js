@@ -78,3 +78,13 @@ chrome.devtools.inspectedWindow.eval(consoleInterceptorScript, (result, isExcept
 
 // 监听来自页面的消息并转发到 content script
 // 注意：DevTools 不能直接监听 postMessage，需要通过 content script 中转
+
+// 创建一个 DevTools 面板，用于导出已部署资源
+chrome.devtools.panels.create(
+    'Streamax Tools',
+    '',
+    'devtools-panel.html',
+    function () {
+        // 面板创建成功后的回调，目前不需要额外处理
+    }
+);
