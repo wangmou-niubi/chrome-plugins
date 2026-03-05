@@ -311,9 +311,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         request.storageSnapshot,
         request.enhancedLogs,
         request.systemInfo
-      );
-      sendResponse({ success: true });
-      break;
+      ).then(() => sendResponse({ success: true })).catch(e => sendResponse({ success: false, error: e.message }));
+      return true;
 
     case 'SAVE_FULL':
       saveFullBuffer(
@@ -323,9 +322,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         request.storageSnapshot,
         request.enhancedLogs,
         request.systemInfo
-      );
-      sendResponse({ success: true });
-      break;
+      ).then(() => sendResponse({ success: true })).catch(e => sendResponse({ success: false, error: e.message }));
+      return true;
 
     case 'CLEAR_FULL_BUFFER':
       // 清空完整录制缓冲区
@@ -381,6 +379,22 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   return true;
 });
 
+// ==================== WASM 压缩模块 ====================
+const COMPRESSION_THRESHOLD = 500 * 1024; // 500KB 以上使用 WASM 压缩
+let wasmCompressor = null;
+
+async function initWasmCompressor() {
+  if (wasmCompressor) return;
+  try {
+    const url = chrome.runtime.getURL('libs/wasm-compressor/streamax_wasm_compressor.js');
+    const mod = await import(/* webpackIgnore: true */ url);
+    await mod.default();
+    wasmCompressor = { compress: mod.compress, decompress: mod.decompress };
+  } catch (e) {
+    console.warn('[Background] WASM 压缩模块加载失败，将使用未压缩保存:', e.message);
+  }
+}
+
 // ==================== 录制数据处理 ====================
 function handleAddEvent(event, mode) {
   rollingBuffer.add(event);
@@ -395,7 +409,7 @@ function handleAddEvent(event, mode) {
   }
 }
 
-function saveRollingBuffer(networkLogs = [], consoleLogs = [], storageLogs = [], storageSnapshot = null, enhancedLogs = null, systemInfo = null) {
+async function saveRollingBuffer(networkLogs = [], consoleLogs = [], storageLogs = [], storageSnapshot = null, enhancedLogs = null, systemInfo = null) {
   const events = rollingBuffer.getEvents();
 
   if (events.length === 0) {
@@ -467,10 +481,10 @@ function saveRollingBuffer(networkLogs = [], consoleLogs = [], storageLogs = [],
     }
   };
 
-  downloadRecording(recordingData, `streamax-rolling-${Date.now()}.json`);
+  await   await downloadRecording(recordingData, `streamax-rolling-${Date.now()}.json`);
 }
 
-function saveFullBuffer(networkLogs = [], consoleLogs = [], storageLogs = [], storageSnapshot = null, enhancedLogs = null, systemInfo = null) {
+async function saveFullBuffer(networkLogs = [], consoleLogs = [], storageLogs = [], storageSnapshot = null, enhancedLogs = null, systemInfo = null) {
   const events = fullBuffer.getEvents();
 
   if (events.length === 0) {
@@ -542,47 +556,63 @@ function saveFullBuffer(networkLogs = [], consoleLogs = [], storageLogs = [], st
     }
   };
 
-  downloadRecording(recordingData, `streamax-full-${Date.now()}.json`);
+  await downloadRecording(recordingData, `streamax-full-${Date.now()}.json`);
   fullBuffer.clear();
 }
 
-function downloadRecording(data, filename) {
+async function downloadRecording(data, filename) {
   try {
-    const content = JSON.stringify(data, null, 2);
+    let content;
+    let mimeType = 'application/json';
 
-    // 在 Service Worker 中使用 base64 编码的 Data URL
-    // 将字符串转换为 base64
-    const base64Content = btoa(unescape(encodeURIComponent(content)));
-    const dataUrl = 'data:application/json;base64,' + base64Content;
-
-    chrome.downloads.download({
-      url: dataUrl,
-      filename: filename,
-      saveAs: true
-    }, (downloadId) => {
-      if (chrome.runtime.lastError) {
-        console.error('[Background] 下载失败:', chrome.runtime.lastError);
+    const jsonStr = JSON.stringify(data, null, 2);
+    if (jsonStr.length > COMPRESSION_THRESHOLD) {
+      await initWasmCompressor();
+      if (wasmCompressor) {
+        const compressed = wasmCompressor.compress(jsonStr);
+        content = JSON.stringify({ __streamaxCompressed: true, data: compressed });
+      } else {
+        content = jsonStr;
       }
-    });
-  } catch (error) {
-    console.error('[Background] 下载过程出错:', error);
-    
-    // 如果 base64 编码失败（文件太大），尝试使用 URL 编码
-    try {
-      const content = JSON.stringify(data, null, 2);
-      const dataUrl = 'data:application/json;charset=utf-8,' + encodeURIComponent(content);
-      
+    } else {
+      content = jsonStr;
+    }
+
+    const base64Content = btoa(unescape(encodeURIComponent(content)));
+    const dataUrl = `data:${mimeType};base64,` + base64Content;
+
+    return new Promise((resolve, reject) => {
       chrome.downloads.download({
         url: dataUrl,
         filename: filename,
         saveAs: true
       }, (downloadId) => {
         if (chrome.runtime.lastError) {
-          console.error('[Background] 备用下载方式也失败:', chrome.runtime.lastError);
+          console.error('[Background] 下载失败:', chrome.runtime.lastError);
+          reject(chrome.runtime.lastError);
+        } else {
+          resolve(downloadId);
         }
+      });
+    });
+  } catch (error) {
+    console.error('[Background] 下载过程出错:', error);
+    try {
+      const content = JSON.stringify(data, null, 2);
+      const dataUrl = 'data:application/json;charset=utf-8,' + encodeURIComponent(content);
+      return new Promise((resolve, reject) => {
+        chrome.downloads.download({
+          url: dataUrl,
+          filename: filename,
+          saveAs: true
+        }, () => {
+          if (chrome.runtime.lastError) reject(chrome.runtime.lastError);
+          else resolve();
+        });
       });
     } catch (fallbackError) {
       console.error('[Background] 所有下载方式都失败:', fallbackError);
+      throw fallbackError;
     }
   }
 }

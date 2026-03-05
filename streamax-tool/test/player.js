@@ -162,16 +162,33 @@ uploadArea.addEventListener('drop', (e) => {
 // 加载录制
 function loadRecording(file) {
   const reader = new FileReader();
-  
-  reader.onload = (e) => {
+
+  reader.onload = async (e) => {
     try {
-      const data = JSON.parse(e.target.result);
-      
+      let data = JSON.parse(e.target.result);
+
+      // 支持 WASM 压缩格式
+      if (data.__streamaxCompressed && data.data) {
+        try {
+          const wasmUrl = (typeof chrome !== 'undefined' && chrome.runtime)
+            ? chrome.runtime.getURL('libs/wasm-compressor/streamax_wasm_compressor.js')
+            : new URL('../libs/wasm-compressor/streamax_wasm_compressor.js', window.location.href).href;
+          const mod = await import(/* webpackIgnore: true */ wasmUrl);
+          await mod.default();
+          const jsonStr = mod.decompress(data.data);
+          data = JSON.parse(jsonStr);
+        } catch (decompressError) {
+          alert('解压失败，请确保使用最新版 Streamax 保存的压缩文件: ' + decompressError.message);
+          console.error(decompressError);
+          return;
+        }
+      }
+
       if (!data.events || !Array.isArray(data.events)) {
         alert('文件格式错误：缺少 events 数组');
         return;
       }
-      
+
       currentData = data;
       rrwebTimeRange = null;
       displayInfo(data.metadata);
@@ -181,7 +198,7 @@ function loadRecording(file) {
       console.error(error);
     }
   };
-  
+
   reader.readAsText(file);
 }
 
