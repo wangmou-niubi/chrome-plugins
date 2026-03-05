@@ -1,0 +1,12 @@
+{
+  "name": "streamax-wasm-compressor",
+  "version": "0.1.0",
+  "description": "Rust+WASM 数据压缩模块 for streamax-tool",
+  "scripts": {
+    "build": "wasm-pack build --target web --out-dir ../libs/wasm-compressor",
+    "build:release": "wasm-pack build --target web --release --out-dir ../libs/wasm-compressor"
+  },
+  "keywords": ["wasm", "compression", "streamax-tool"],
+  "author": "",
+  "license": "MIT"
+}

@@ -61,6 +61,8 @@
         "test/player.html",
         "test/player.js",
         "libs/lz-string.min.js",
+        "libs/wasm-compressor/streamax_wasm_compressor.js",
+        "libs/wasm-compressor/streamax_wasm_compressor_bg.wasm",
         "modules/*.js",
         "modules/enhanced-recording/**/*.js",
         "ui/*.js",
